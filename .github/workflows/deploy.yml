@@ -3,17 +3,26 @@ on:
   push:
     branches:
       - main
+
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5.0.0
+        with:
+          # no cache restore in a deploy job: PR workflows could poison it
+          package-manager-cache: false
       - run: npm ci
 
       - name: Build & Deploy Worker
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v3.15.0
         id: deploy
         with:
           # Check https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/
@@ -27,7 +36,7 @@ jobs:
           WRANGLER_OUTPUT: ${{ steps.deploy.outputs.command-output }}
         run: |
           URL=$(echo "$WRANGLER_OUTPUT" | awk '/Version Preview URL:/ {gsub(/.*Version Preview URL: /, ""); print}')
-          echo "deployment-url=$URL" >> $GITHUB_OUTPUT
+          echo "deployment-url=$URL" >> "$GITHUB_OUTPUT"
 
       - name: Register Restate deployment
         env:
@@ -35,4 +44,5 @@ jobs:
           RESTATE_ADMIN_URL: ${{ secrets.RESTATE_ADMIN_URL }}
           # Auth token with Admin Role. To get one, go to Developers > API Keys > Create API Key: https://cloud.restate.dev?createApiKey=true&createApiKeyDescription=deployment-key&createApiKeyRole=rst:role::AdminAccess
           RESTATE_AUTH_TOKEN: ${{ secrets.RESTATE_AUTH_TOKEN }}
-        run: npx -y @restatedev/restate deployment register -y ${{ steps.get-url.outputs.deployment-url }}
+          DEPLOYMENT_URL: ${{ steps.get-url.outputs.deployment-url }}
+        run: npx -y @restatedev/restate deployment register -y "$DEPLOYMENT_URL"
